@@ -3,10 +3,15 @@ package com.komal.studentcompanionai.ui.auth
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.komal.studentcompanionai.domain.model.UserProfile
 import com.komal.studentcompanionai.domain.usecase.CheckUserLoggedInUseCase
+import com.komal.studentcompanionai.domain.usecase.GetCurrentUserIdUseCase
+import com.komal.studentcompanionai.domain.usecase.GetUserProfileUseCase
 import com.komal.studentcompanionai.domain.usecase.LoginUserUseCase
 import com.komal.studentcompanionai.domain.usecase.LogoutUseCase
 import com.komal.studentcompanionai.domain.usecase.RegisterUserUseCase
+import com.komal.studentcompanionai.domain.usecase.SaveUserProfileUseCase
+import com.komal.studentcompanionai.ui.profile.ProfileUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,29 +21,56 @@ class AuthViewModel(
     private val registerUserUseCase: RegisterUserUseCase,
     private val loginUserUseCase: LoginUserUseCase,
     private val checkUserLoggedInUseCase: CheckUserLoggedInUseCase,
+    private val getCurrentUserIdUseCase: GetCurrentUserIdUseCase,
+    private val saveUserProfileUseCase: SaveUserProfileUseCase,
+    private val getUserProfileUseCase: GetUserProfileUseCase,
     private val logoutUseCase: LogoutUseCase
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(AuthUiState())
-    val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
+    private val _authUiState = MutableStateFlow(AuthUiState())
+    val authUiState: StateFlow<AuthUiState> = _authUiState.asStateFlow()
 
-    fun register(email: String, password: String) {
-        if (email.isBlank() || password.isBlank()) {
-            _uiState.value = AuthUiState(errorMessage = "Email and password cannot be empty")
+    private val _profileUiState = MutableStateFlow(ProfileUiState())
+    val profileUiState: StateFlow<ProfileUiState> = _profileUiState.asStateFlow()
+    fun register(name: String, email: String, password: String) {
+        if (name.isBlank() || email.isBlank() || password.isBlank()) {
+            _authUiState.value = AuthUiState(errorMessage = "Name, email and password cannot be empty")
             return
         }
 
         if (password.length < 6) {
-            _uiState.value = AuthUiState(errorMessage = "Password must be at least 6 characters")
+            _authUiState.value = AuthUiState(errorMessage = "Password must be at least 6 characters")
             return
         }
 
         viewModelScope.launch {
-            _uiState.value = AuthUiState(isLoading = true)
+            _authUiState.value = AuthUiState(isLoading = true)
 
-            val result = registerUserUseCase(email, password)
+            val registerResult = registerUserUseCase(email, password)
 
-            _uiState.value = if (result.isSuccess) {
+            if (registerResult.isFailure) {
+                _authUiState.value = AuthUiState(
+                    errorMessage = registerResult.exceptionOrNull()?.message ?: "Registration failed"
+                )
+                return@launch
+            }
+
+            val uid = getCurrentUserIdUseCase()
+            if (uid == null) {
+                _authUiState.value = AuthUiState(errorMessage = "User ID not found after registration")
+                return@launch
+            }
+
+            val profile = UserProfile(
+                uid = uid,
+                name = name.trim(),
+                email = email.trim(),
+                createdAt = System.currentTimeMillis()
+            )
+
+            val saveProfileResult = saveUserProfileUseCase(profile)
+
+            _authUiState.value = if (saveProfileResult.isSuccess) {
                 logoutUseCase()
                 AuthUiState(
                     isSuccess = true,
@@ -46,7 +78,8 @@ class AuthViewModel(
                 )
             } else {
                 AuthUiState(
-                    errorMessage = result.exceptionOrNull()?.message ?: "Registration failed"
+                    errorMessage = saveProfileResult.exceptionOrNull()?.message
+                        ?: "Profile save failed"
                 )
             }
         }
@@ -54,16 +87,16 @@ class AuthViewModel(
 
     fun login(email: String, password: String) {
         if (email.isBlank() || password.isBlank()) {
-            _uiState.value = AuthUiState(errorMessage = "Email and password cannot be empty")
+            _authUiState.value = AuthUiState(errorMessage = "Email and password cannot be empty")
             return
         }
 
         viewModelScope.launch {
-            _uiState.value = AuthUiState(isLoading = true)
+            _authUiState.value = AuthUiState(isLoading = true)
 
             val result = loginUserUseCase(email, password)
 
-            _uiState.value = if (result.isSuccess) {
+            _authUiState.value = if (result.isSuccess) {
                 AuthUiState(isSuccess = true)
             } else {
                 AuthUiState(
@@ -73,21 +106,47 @@ class AuthViewModel(
         }
     }
 
+    fun loadUserProfile() {
+        val uid = getCurrentUserIdUseCase()
+        if (uid == null) {
+            _profileUiState.value = ProfileUiState(errorMessage = "No logged in user found")
+            return
+        }
+
+        viewModelScope.launch {
+            _profileUiState.value = ProfileUiState(isLoading = true)
+
+            val result = getUserProfileUseCase(uid)
+
+            _profileUiState.value = if (result.isSuccess) {
+                ProfileUiState(userProfile = result.getOrNull())
+            } else {
+                ProfileUiState(
+                    errorMessage = result.exceptionOrNull()?.message ?: "Failed to load profile"
+                )
+            }
+        }
+    }
+
     fun isUserLoggedIn(): Boolean = checkUserLoggedInUseCase()
 
     fun logout() {
         logoutUseCase()
-        _uiState.value = AuthUiState()
+        _authUiState.value = AuthUiState()
+        _profileUiState.value = ProfileUiState()
     }
 
-    fun resetState() {
-        _uiState.value = AuthUiState()
+    fun resetAuthState() {
+        _authUiState.value = AuthUiState()
     }
 
     class Factory(
         private val registerUserUseCase: RegisterUserUseCase,
         private val loginUserUseCase: LoginUserUseCase,
         private val checkUserLoggedInUseCase: CheckUserLoggedInUseCase,
+        private val getCurrentUserIdUseCase: GetCurrentUserIdUseCase,
+        private val saveUserProfileUseCase: SaveUserProfileUseCase,
+        private val getUserProfileUseCase: GetUserProfileUseCase,
         private val logoutUseCase: LogoutUseCase
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
@@ -97,6 +156,9 @@ class AuthViewModel(
                     registerUserUseCase,
                     loginUserUseCase,
                     checkUserLoggedInUseCase,
+                    getCurrentUserIdUseCase,
+                    saveUserProfileUseCase,
+                    getUserProfileUseCase,
                     logoutUseCase
                 ) as T
             }

@@ -27,13 +27,13 @@ fun LoginScreen(
     var passwordVisible by remember { mutableStateOf(false) }
 
     // Collect UI state from ViewModel
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.authUiState.collectAsState()
 
     // Handle navigation when login is successful
     LaunchedEffect(uiState.isSuccess) {
         if (uiState.isSuccess) {
             onLoginSuccess()
-            viewModel.resetState()
+            viewModel.resetAuthState()
         }
     }
 
@@ -115,7 +115,6 @@ fun LoginScreen(
                 Text("Login")
             }
         }
-
         Spacer(modifier = Modifier.height(16.dp))
 
         TextButton(onClick = onNavigateToRegister) {

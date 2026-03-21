@@ -27,7 +27,7 @@ class AuthRepositoryImpl : AuthRepository {
     }
 
     override fun isUserLoggedIn(): Boolean = auth.currentUser != null
-
+    override fun getCurrentUserId(): String? = auth.currentUser?.uid
     override fun logout() {
         auth.signOut()
     }
