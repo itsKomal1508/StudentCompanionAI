@@ -32,6 +32,10 @@ class AuthViewModel(
 
     private val _profileUiState = MutableStateFlow(ProfileUiState())
     val profileUiState: StateFlow<ProfileUiState> = _profileUiState.asStateFlow()
+
+    fun getCurrentUserId(): String? {
+        return getCurrentUserIdUseCase()
+    }
     fun register(name: String, email: String, password: String) {
         if (name.isBlank() || email.isBlank() || password.isBlank()) {
             _authUiState.value = AuthUiState(errorMessage = "Name, email and password cannot be empty")
@@ -65,7 +69,6 @@ class AuthViewModel(
                 uid = uid,
                 name = name.trim(),
                 email = email.trim(),
-                createdAt = System.currentTimeMillis()
             )
 
             val saveProfileResult = saveUserProfileUseCase(profile)
@@ -164,5 +167,27 @@ class AuthViewModel(
             }
             throw IllegalArgumentException("Unknown ViewModel class")
         }
+    }
+}
+class Factory(
+    private val registerUserUseCase: RegisterUserUseCase,
+    private val loginUserUseCase: LoginUserUseCase,
+    private val checkUserLoggedInUseCase: CheckUserLoggedInUseCase,
+    private val getCurrentUserIdUseCase: GetCurrentUserIdUseCase,
+    private val saveUserProfileUseCase: SaveUserProfileUseCase,
+    private val getUserProfileUseCase: GetUserProfileUseCase,
+    private val logoutUseCase: LogoutUseCase
+) : ViewModelProvider.Factory {
+
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        return AuthViewModel(
+            registerUserUseCase,
+            loginUserUseCase,
+            checkUserLoggedInUseCase,
+            getCurrentUserIdUseCase,
+            saveUserProfileUseCase,
+            getUserProfileUseCase,
+            logoutUseCase
+        ) as T
     }
 }

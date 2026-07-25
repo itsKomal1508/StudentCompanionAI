@@ -1,28 +1,21 @@
-package com.komal.studentcompanionai.domain.model
+package com.komal.studentcompanionai.data.model
 
 import com.komal.studentcompanionai.domain.model.UserProfile
 
-data class UserProfileDto(
-    val uid: String = "",
-    val name: String = "",
-    val email: String = "",
-    val createdAt: Long = 0L
-)
-
+// DTO -> Domain
 fun UserProfileDto.toDomain(): UserProfile {
     return UserProfile(
         uid = uid,
         name = name,
-        email = email,
-        createdAt = createdAt
+        email = email
     )
 }
 
+// Domain -> DTO
 fun UserProfile.toDto(): UserProfileDto {
     return UserProfileDto(
         uid = uid,
         name = name,
-        email = email,
-        createdAt = createdAt
+        email = email
     )
 }

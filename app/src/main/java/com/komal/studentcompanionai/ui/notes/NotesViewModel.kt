@@ -3,105 +3,98 @@ package com.komal.studentcompanionai.ui.notes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.google.firebase.auth.FirebaseAuth
 import com.komal.studentcompanionai.domain.model.Note
-import com.komal.studentcompanionai.domain.usecase.AddNoteUseCase
-import com.komal.studentcompanionai.domain.usecase.GetNotesUseCase
+import com.komal.studentcompanionai.domain.usecase.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-
-data class NotesUiState(
-    val isLoading: Boolean = false,
-    val notes: List<Note> = emptyList(),
-    val error: String? = null
-)
 
 class NotesViewModel(
     private val addNoteUseCase: AddNoteUseCase,
-    private val getNotesUseCase: GetNotesUseCase
+    private val getNotesUseCase: GetNotesUseCase,
+    private val updateNoteUseCase: UpdateNoteUseCase,
+    private val deleteNoteUseCase: DeleteNoteUseCase
 ) : ViewModel() {
 
-    private val auth = FirebaseAuth.getInstance()
+    private val _notes = MutableStateFlow<List<Note>>(emptyList())
+    val notes: StateFlow<List<Note>> = _notes
 
-    private val _state = MutableStateFlow(NotesUiState())
-    val state: StateFlow<NotesUiState> = _state.asStateFlow()
+    private val _loading = MutableStateFlow(false)
+    val loading: StateFlow<Boolean> = _loading
 
-    fun addNote(title: String, content: String) {
-        val userId = auth.currentUser?.uid
-        if (userId == null) {
-            _state.value = _state.value.copy(error = "User not logged in")
-            return
-        }
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error
 
-        if (title.isBlank() || content.isBlank()) {
-            _state.value = _state.value.copy(error = "Title and content cannot be empty")
-            return
-        }
-
-        val note = Note(
-            title = title.trim(),
-            content = content.trim(),
-            userId = userId
-        )
-
+    // Fetch all notes for a user
+    fun fetchNotes(userId: String) {
         viewModelScope.launch {
-            _state.value = _state.value.copy(isLoading = true, error = null)
-
-            val result = addNoteUseCase(note)
-
-            if (result.isSuccess) {
-                loadNotes()
-            } else {
-                _state.value = _state.value.copy(
-                    isLoading = false,
-                    error = result.exceptionOrNull()?.message ?: "Failed to add note"
-                )
-            }
-        }
-    }
-
-    fun loadNotes() {
-        val userId = auth.currentUser?.uid
-        if (userId == null) {
-            _state.value = _state.value.copy(error = "User not logged in")
-            return
-        }
-
-        viewModelScope.launch {
-            _state.value = _state.value.copy(isLoading = true, error = null)
-
+            _loading.value = true
             val result = getNotesUseCase(userId)
-
-            _state.value = if (result.isSuccess) {
-                NotesUiState(
-                    isLoading = false,
-                    notes = result.getOrDefault(emptyList())
-                )
+            _loading.value = false
+            if (result.isSuccess) {
+                _notes.value = result.getOrDefault(emptyList())
             } else {
-                NotesUiState(
-                    isLoading = false,
-                    error = result.exceptionOrNull()?.message ?: "Failed to load notes"
-                )
+                _error.value = result.exceptionOrNull()?.message
             }
         }
     }
 
+    // Add a new note
+    fun addNote(note: Note, userId: String) {
+        viewModelScope.launch {
+            _loading.value = true
+            val result = addNoteUseCase(note, userId)
+            _loading.value = false
+            if (result.isSuccess) {
+                fetchNotes(userId)
+            } else {
+                _error.value = result.exceptionOrNull()?.message
+            }
+        }
+    }
+
+    // Update an existing note
+    fun updateNote(note: Note, userId: String) {
+        viewModelScope.launch {
+            _loading.value = true
+            val result = updateNoteUseCase(note, userId)
+            _loading.value = false
+            if (result.isSuccess) {
+                fetchNotes(userId)
+            } else {
+                _error.value = result.exceptionOrNull()?.message
+            }
+        }
+    }
+
+    // Delete a note
+    fun deleteNote(noteId: String, userId: String) {
+        viewModelScope.launch {
+            _loading.value = true
+            val result = deleteNoteUseCase(noteId, userId)
+            _loading.value = false
+            if (result.isSuccess) {
+                fetchNotes(userId)
+            } else {
+                _error.value = result.exceptionOrNull()?.message
+            }
+        }
+    }
     class Factory(
         private val addNoteUseCase: AddNoteUseCase,
-        private val getNotesUseCase: GetNotesUseCase
+        private val getNotesUseCase: GetNotesUseCase,
+        private val updateNoteUseCase: UpdateNoteUseCase,
+        private val deleteNoteUseCase: DeleteNoteUseCase
     ) : ViewModelProvider.Factory {
 
-        @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            if (modelClass.isAssignableFrom(NotesViewModel::class.java)) {
-                return NotesViewModel(
-                    addNoteUseCase = addNoteUseCase,
-                    getNotesUseCase = getNotesUseCase
-                ) as T
-            }
-            throw IllegalArgumentException("Unknown ViewModel class")
+            return NotesViewModel(
+                addNoteUseCase,
+                getNotesUseCase,
+                updateNoteUseCase,
+                deleteNoteUseCase
+            ) as T
         }
     }
 }
+

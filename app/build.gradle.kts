@@ -54,6 +54,9 @@ dependencies {
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
     implementation(libs.androidx.animation.core.lint)
+    implementation(libs.androidx.navigation.runtime.ktx)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.ktx)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
@@ -76,4 +79,8 @@ dependencies {
 
     // Add this line for the Visibility/VisibilityOff icons
     implementation(libs.androidx.material.icons.extended)
+
+
+    //compose
+    implementation(libs.navigation.compose)
 }

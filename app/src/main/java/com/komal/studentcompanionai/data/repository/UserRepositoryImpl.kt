@@ -1,22 +1,24 @@
 package com.komal.studentcompanionai.data.repository
 
 import com.google.firebase.firestore.FirebaseFirestore
-
+import com.komal.studentcompanionai.data.model.UserProfileDto
+import com.komal.studentcompanionai.data.model.toDomain
+import com.komal.studentcompanionai.data.model.toDto
 import com.komal.studentcompanionai.domain.model.UserProfile
-import com.komal.studentcompanionai.domain.model.UserProfileDto
-import com.komal.studentcompanionai.domain.model.toDomain
-import com.komal.studentcompanionai.domain.model.toDto
 import com.komal.studentcompanionai.domain.repository.UserRepository
 import kotlinx.coroutines.tasks.await
 
 class UserRepositoryImpl : UserRepository {
 
     private val firestore = FirebaseFirestore.getInstance()
-    private val usersCollection = firestore.collection("users")
 
     override suspend fun saveUserProfile(userProfile: UserProfile): Result<Unit> {
         return try {
-            usersCollection.document(userProfile.uid).set(userProfile.toDto()).await()
+            firestore.collection("users")
+                .document(userProfile.uid)
+                .set(userProfile.toDto())
+                .await()
+
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -25,7 +27,11 @@ class UserRepositoryImpl : UserRepository {
 
     override suspend fun getUserProfile(uid: String): Result<UserProfile> {
         return try {
-            val snapshot = usersCollection.document(uid).get().await()
+            val snapshot = firestore.collection("users")
+                .document(uid)
+                .get()
+                .await()
+
             val dto = snapshot.toObject(UserProfileDto::class.java)
 
             if (dto != null) {
